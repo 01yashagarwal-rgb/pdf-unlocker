@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF unlocker</title>
+<meta name="claude:search" content="A browser tool that removes the password from PDF files. Drop in one or more locked PDFs, type the password once, and download copies that open without asking for a password. Everything runs on the viewer's device and nothing is uploaded. Also known as a PDF password remover or PDF decrypter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#eef0f3);--mute:light-dark(#5b6270,#9aa3b2);--line:light-dark(#e3e6ec,#262c36);--card:light-dark(#f6f7f9,#161b23);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:28px 18px 48px}
+button,input{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;gap:16px;align-items:center;margin-bottom:22px}
+.lock{flex:none;width:58px;height:58px;border-radius:16px;background:var(--blue);display:grid;place-items:center}
+h1{font-size:clamp(30px,6vw,44px);line-height:1.05;margin:0;font-weight:800}
+.sub{margin:4px 0 0;color:var(--mute)}
+</style>
+<header>
+  <div class="lock" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg></div>
+  <div><h1>PDF unlocker</h1><p class="sub">Type the password once. Get copies that open without it.</p></div>
+</header>
+
+<style>
+#drop{display:block;border:2.5px dashed var(--line);border-radius:18px;padding:34px 18px;text-align:center;cursor:pointer;background:var(--card);transition:border-color .15s,background .15s}
+#drop:hover,#drop.over{border-color:var(--blue);background:light-dark(#eef3ff,#121b2e)}
+#drop:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+#drop strong{display:block;font-size:20px}
+#drop span{color:var(--mute)}
+#pick{position:absolute;opacity:0;width:1px;height:1px}
+</style>
+<label id="drop">
+  <input id="pick" type="file" accept="application/pdf,.pdf" multiple>
+  <strong>Drop locked PDFs here</strong>
+  <span>or click to choose — add as many as you like</span>
+</label>
+
+<style>
+.pw{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px}
+.field{flex:1 1 260px;display:flex;border:2px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden}
+.field:focus-within{border-color:var(--blue)}
+#pw{flex:1;border:0;background:none;color:var(--ink);padding:12px 14px;font-size:16px;outline:none;min-height:48px}
+#eye{border:0;background:none;color:var(--mute);padding:0 14px;cursor:pointer;font-weight:600}
+#go{flex:0 0 auto;min-height:48px;padding:0 26px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:800;font-size:17px;cursor:pointer}
+#go:disabled{opacity:.4;cursor:not-allowed}
+#go:focus-visible,#eye:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.note{font-size:14px;color:var(--mute);margin:0}
+#engine{font-size:14px;margin:10px 0 0;color:var(--mute)}
+#engine.err{color:var(--red)}
+</style>
+<form class="pw" id="form" autocomplete="off">
+  <div class="field">
+    <input id="pw" type="password" placeholder="PDF password" aria-label="PDF password" autocomplete="off">
+    <button type="button" id="eye" aria-label="Show password">Show</button>
+  </div>
+  <button id="go" type="submit" disabled>Unlock</button>
+</form>
+<p class="note">Files are opened and unlocked inside this page, on your device. Nothing is uploaded.</p>
+<p id="engine">Loading the PDF engine (a few seconds)…</p>
+
+<style>
+#list{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:10px}
+#list li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:14px 16px;border-radius:14px;background:var(--card);border-left:6px solid var(--line)}
+#list li.ok{border-left-color:var(--green)}
+#list li.bad{border-left-color:var(--red)}
+#list li.wait{border-left-color:var(--amber)}
+.nm{flex:1 1 220px;font-weight:600;overflow-wrap:anywhere}
+.nm small{display:block;font-weight:400;color:var(--mute)}
+.st{font-size:14px;font-weight:600}
+li.ok .st{color:var(--green)}li.bad .st{color:var(--red)}
+.act{display:flex;gap:6px}
+.act button{min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font-weight:600;cursor:pointer}
+.act button.dl{background:var(--green);border-color:var(--green);color:#fff}
+.act button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.bar{display:none;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:16px}
+.bar.on{display:flex}
+#all{min-height:48px;padding:0 22px;border:0;border-radius:12px;background:var(--green);color:#fff;font-weight:800;cursor:pointer}
+#clear{min-height:44px;padding:0 14px;border:0;background:none;color:var(--mute);cursor:pointer;text-decoration:underline}
+#msg{font-size:14px;color:var(--mute);margin:12px 0 0;min-height:1.4em}
+</style>
+<ul id="list" aria-live="polite"></ul>
+<div class="bar" id="bar">
+  <button id="clear" type="button">Clear list</button>
+  <button id="all" type="button">Download all unlocked (.zip)</button>
+</div>
+<p id="msg"></p>
+
+<style>
+.how{margin-top:34px;border-top:2px solid var(--line);padding-top:18px}
+.how h2{font-size:20px;margin:0 0 10px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.steps div{padding:14px;border-radius:12px;background:var(--card)}
+.steps b{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;color:#fff;margin-bottom:6px}
+.how p.fine{font-size:14px;color:var(--mute);margin:14px 0 0}
+</style>
+<section class="how">
+  <h2>How it works</h2>
+  <div class="steps">
+    <div><b style="background:var(--blue)">1</b><br>Add one PDF or a whole batch — statements that share a password unlock together.</div>
+    <div><b style="background:var(--amber);color:#111">2</b><br>Type the password once and press Unlock. A file with a different password stays marked so you can try another.</div>
+    <div><b style="background:var(--green)">3</b><br>Download the copies. They open, print and copy text freely, with no password prompt.</div>
+  </div>
+  <p class="fine">You need to know the password; this tool doesn't guess it. Files that only block printing or copying (no password to open) are cleaned without one. Your original files are left as they are.</p>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module">
+{
+const $ = id => document.getElementById(id);
+const files = []; // {id, file, status, out, li}
+let mupdf = null, pdflib = null, ready = false, dl = null, nextId = 1;
+
+// Two engines: MuPDF (WebAssembly) first, pdf-lib (plain JavaScript) as backup.
+const isPwErr = e => /password/i.test(String(e && e.message || e));
+async function mupdfNeeds(buf){ const d = mupdf.Document.openDocument(buf, 'application/pdf'); try { return d.needsPassword(); } finally { d.destroy?.(); } }
+async function mupdfUnlock(buf, pw){
+  const d = mupdf.Document.openDocument(buf, 'application/pdf');
+  try {
+    if (d.needsPassword() && (!pw || !d.authenticatePassword(pw))) return null;
+    const b = d.asPDF().saveToBuffer('encrypt=none,garbage=compact');
+    const out = b.asUint8Array().slice(); b.destroy?.(); return out;
+  } finally { d.destroy?.(); }
+}
+async function libNeeds(buf){
+  try { await pdflib.PDFDocument.load(buf, { password: '' }); return false; }
+  catch(e){ if (isPwErr(e)) return true; throw e; }
+}
+async function libUnlock(buf, pw){
+  let doc;
+  try { doc = await pdflib.PDFDocument.load(buf, { password: '' }); }
+  catch(e){
+    if (!isPwErr(e)) throw e;
+    if (!pw) return null;
+    try { doc = await pdflib.PDFDocument.load(buf, { password: pw }); }
+    catch(e2){ if (isPwErr(e2)) return null; throw e2; }
+  }
+  return await doc.save();
+}
+async function loadLib(){
+  if (pdflib) return pdflib;
+  await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/@cantoo/pdf-lib@2.11.1/dist/pdf-lib.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('backup engine failed to load')); document.head.append(sc); });
+  return pdflib = window.PDFLib;
+}
+async function needsPw(buf){
+  if (mupdf) { try { return await mupdfNeeds(buf.slice(0)); } catch(e){ if (!pdflib) await loadLib(); } }
+  return libNeeds(buf);
+}
+async function unlockBuf(buf, pw){
+  if (mupdf) { try { return await mupdfUnlock(buf.slice(0), pw); } catch(e){ if (!pdflib) await loadLib(); } }
+  return libUnlock(buf, pw);
+}
+
+const kb = n => n < 1048576 ? (n/1024).toFixed(0)+' KB' : (n/1048576).toFixed(1)+' MB';
+const outName = n => n.replace(/\.pdf$/i,'') + '-unlocked.pdf';
+
+function setMsg(t){ $('msg').textContent = t || ''; }
+
+function render(){
+  const ul = $('list');
+  ul.textContent = '';
+  for (const f of files){
+    const li = document.createElement('li');
+    li.className = f.cls || '';
+    const nm = document.createElement('div'); nm.className = 'nm';
+    nm.textContent = f.file.name;
+    const sm = document.createElement('small'); sm.textContent = kb(f.file.size); nm.append(sm);
+    const st = document.createElement('div'); st.className = 'st'; st.textContent = f.status;
+    const act = document.createElement('div'); act.className = 'act';
+    if (f.out){
+      const b = document.createElement('button'); b.type='button'; b.className='dl'; b.textContent='Download';
+      b.addEventListener('click', () => save(outName(f.file.name), f.out));
+      act.append(b);
+    }
+    const x = document.createElement('button'); x.type='button'; x.textContent='Remove'; x.setAttribute('aria-label','Remove '+f.file.name);
+    x.addEventListener('click', () => { files.splice(files.indexOf(f),1); render(); });
+    act.append(x);
+    li.append(nm, st, act);
+    ul.append(li);
+  }
+  const done = files.filter(f => f.out).length;
+  $('bar').classList.toggle('on', files.length > 0);
+  $('all').style.display = done > 1 ? '' : 'none';
+  updateGo();
+}
+
+function updateGo(){
+  $('go').disabled = !ready || !files.some(f => !f.out);
+}
+
+function add(list){
+  for (const file of list){
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { setMsg(file.name + ' is not a PDF, skipped.'); continue; }
+    files.push({ id: nextId++, file, status: 'Ready', cls: 'wait', out: null });
+  }
+  render();
+  if (ready) probe();
+}
+
+// Check which files need a password, so the list shows it before Unlock.
+async function probe(){
+  for (const f of files){
+    if (f.probed || f.out) continue;
+    f.probed = true;
+    try {
+      f.needs = await needsPw(await f.file.arrayBuffer());
+      f.status = f.needs ? 'Password protected' : 'No open password — will remove restrictions';
+    } catch(e){ f.status = 'Could not read this PDF'; f.cls = 'bad'; f.broken = true; }
+  }
+  render();
+}
+
+async function unlockAll(pw){
+  let ok = 0, wrong = 0;
+  for (const f of files){
+    if (f.out || f.broken) continue;
+    f.status = 'Unlocking…'; render();
+    await new Promise(r => setTimeout(r, 0));
+    try {
+      const out = await unlockBuf(await f.file.arrayBuffer(), pw);
+      if (!out){
+        f.status = pw ? 'Wrong password — try another' : 'Needs a password';
+        f.cls = 'bad'; wrong++;
+      } else {
+        f.out = new Blob([out], { type: 'application/pdf' });
+        f.status = 'Unlocked'; f.cls = 'ok'; ok++;
+      }
+    } catch(e){
+      f.status = 'Failed: ' + (e && e.message ? e.message : 'unknown error'); f.cls = 'bad';
+    }
+    render();
+  }
+  render();
+  setMsg(ok ? `${ok} file${ok>1?'s':''} unlocked.` + (wrong ? ` ${wrong} need a different password.` : '') : (wrong ? 'That password didn’t open these files.' : ''));
+}
+
+async function save(name, blob){
+  try {
+    if (dl) { await dl.save({ filename: name, data: blob }); setMsg('Saved ' + name); return; }
+  } catch(e){
+    if (e && e.code === 'declined') { setMsg('Download cancelled.'); return; }
+    if (e && e.code === 'rate_limited') { setMsg('A download is already waiting for your OK — try again in a moment.'); return; }
+    if (e && e.code === 'host_unavailable') { setMsg('This app can’t save files. Open this page in a browser or on a computer to download.'); return; }
+  }
+  // Fallback when the page is opened outside Claude
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+$('pick').addEventListener('change', e => { add([...e.target.files]); e.target.value = ''; });
+const drop = $('drop');
+['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('over')));
+drop.addEventListener('drop', e => { e.preventDefault(); add([...e.dataTransfer.files]); });
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { if (!drop.contains(e.target)) { e.preventDefault(); add([...e.dataTransfer.files]); } });
+
+$('eye').addEventListener('click', () => {
+  const p = $('pw'), show = p.type === 'password';
+  p.type = show ? 'text' : 'password';
+  $('eye').textContent = show ? 'Hide' : 'Show';
+  $('eye').setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+});
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!ready) return;
+  $('go').disabled = true;
+  try { await unlockAll($('pw').value); } finally { updateGo(); }
+});
+
+$('clear').addEventListener('click', () => { files.length = 0; setMsg(''); render(); });
+
+$('all').addEventListener('click', async () => {
+  const done = files.filter(f => f.out);
+  if (!window.JSZip){ setMsg('Zip isn’t available — download files one by one.'); return; }
+  const zip = new JSZip(), used = new Set();
+  for (const f of done){
+    let n = outName(f.file.name), i = 2;
+    while (used.has(n)) n = outName(f.file.name).replace(/\.pdf$/, `-${i++}.pdf`);
+    used.add(n); zip.file(n, f.out);
+  }
+  const blob = await zip.generateAsync({ type: 'blob' });
+  save('unlocked-pdfs.zip', blob);
+});
+
+// Load the PDF engine: MuPDF first, the JavaScript engine if WebAssembly is blocked
+function engineReady(){ ready = true; $('engine').textContent = 'Ready.'; setTimeout(() => $('engine').style.display = 'none', 1500); probe(); updateGo(); }
+const wasmOk = (() => { try { new WebAssembly.Module(new Uint8Array([0,97,115,109,1,0,0,0])); return true; } catch(_) { return false; } })();
+Promise.race([wasmOk ? import('https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js') : Promise.reject(new Error('WebAssembly blocked')), new Promise((_, rej) => setTimeout(() => rej(new Error('MuPDF timed out')), 25000))])
+  .then(m => { mupdf = m; engineReady(); })
+  .catch(err => { console.warn('MuPDF unavailable, using backup engine', err); return loadLib().then(engineReady); })
+  .catch(err => { const el = $('engine'); el.classList.add('err'); el.textContent = 'The PDF engine didn’t load (' + (err && err.message ? err.message : err) + '). Reload the page to try again.'; console.error(err); });
+
+(async () => { try { dl = await window.claude?.use?.('downloads'); } catch(_) { dl = null; } })();
+}
+</script>
+</body>
+</html>
